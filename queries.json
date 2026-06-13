@@ -1,0 +1,11 @@
+[
+  {
+    "name": "pytest-sugar-refactor-maintenance",
+    "query": "请对 pytest-sugar 项目做全面的代码质量提升和功能增强。先通读 pytest_sugar.py、test_sugar.py、setup.py 和 faketests 下的所有文件，理解整个项目的架构和功能。第一个任务是重构 SugarTerminalReporter 类：insert_progress 方法里嵌套了 get_progress_bar 内部函数，导致整体方法过长且难以测试，请把 get_progress_bar 提取为独立方法并优化进度条计算的逻辑；同时 review pytest_runtest_logreport 方法中关于 progress_blocks 状态管理的代码，存在重复的条件判断逻辑需要消除。第二个任务是审查所有函数的职责划分：reset_tracked_lines 只在少数地方被调用，检查其调用时机是否合理；_find_playwright_trace 和 _convert_node_to_trace_name 是新增功能，但 _convert_node_to_trace_name 的 replace 链过于简陋，文件名中的点号和下划线都被粗暴替换会导致路径歧义，需要改进转换策略使其更可靠。第三个任务是补充测试：test_sugar.py 中测试覆盖已比较全面，但缺少对 _find_playwright_trace、_convert_node_to_trace_name、strip_colors、real_string_length 和 insert_progress 这几个函数的独立单元测试，请为它们添加专用的测试函数，使用 pytest 的标准 fixture 和 mock 方式避免依赖实际文件系统。另外 faketests 目录下的文件仅用于人工演示，没有纳入自动测试，请编写一个端到端的集成测试用例来验证 sugar 插件在 faketests/animals 和 faketests/fruits 下的运行结果。第四个任务是改进错误处理和边界情况：pytest_sessionstart 中读取配置文件时没有检查文件是否存在或格式是否正确，ConfigParser 的 read 方法静默忽略缺失文件但这会掩盖配置错误的场景，请增加合理的配置校验和用户友好的警告；_get_lineno_from_report 中多处使用裸露的 try/except AttributeError，请为可能的 KeyError 也做保护。第五个任务是更新配置和 CI：pyproject.toml 中 dev-dependencies 使用了 poetry 格式但项目实际是用 setuptools 构建的，请迁移到标准的 project.dependencies 格式或保持工具链一致；GitHub Actions 使用的 ubuntu-22.04 已经不再维护，请升级到最新 LTS 版本并测试 workflow 是否仍然兼容；tox.ini 中 py314 是未来版本尚未正式发布，替换为当前稳定版 py312。第六个任务是代码质量和风格改进：pytest_sugar.py 中有几处类型注解不够严谨如 __getitem__ 返回 Any 但实际都是字符串或 None；flatten 函数只在 pytest_sessionstart 中用到一处但定义在模块顶层，请考虑移到使用处附近或标记为内部函数；summary_stats 中大量重复的 self.count 调用模式可以提取为辅助方法。第七个任务是增强功能：PROGRESS_BAR_BLOCKS 的 block 字符列表中有重复值（▎和▍、▋和▊、▉都各出现了两次），这导致进度条的颗粒度不够精细，请使用完整的 0 到 7/8 的 Unicode 块字符系列修正；另外 current_lines 字典在测试运行期间不断增长但从未清理，大量测试时可能造成内存泄漏，请提供合理的清理机制。第八个任务是整体代码组织：conftest.py 中 collect_ignore 的写法已经过时，请检查是否有更现代的 pyproject.toml 配置方式替代；setup.py 中的 get_version 函数使用文件读取加正则，而在 pyproject.toml 中并没有动态版本读取的配置，两者不一致请统一；请检查 __init__.py 是否缺失导致包导入路径不直观，考虑添加必要的包初始化文件。所有修改都要符合项目现有的代码风格，修改后运行 flake8 和已有的测试确保不破坏现有功能。",
+    "task_type": "refactor-maintenance",
+    "domain": "devtools_test",
+    "language": "python",
+    "description": "对 pytest-sugar 插件进行全面重构维护，包括类结构优化、函数职责划分、测试补充、错误处理、CI升级、代码质量、功能增强和架构统一",
+    "rationale": "pytest-sugar 是一个成熟的 pytest 插件，代码经过多年迭代积累了技术债务：内部函数嵌套、progress_blocks 状态管理重复、进度条 block 字符重复、配置校验缺失、CI 版本过旧、包结构不一致等，适合做全面的 refactor-maintenance 评测"
+  }
+]
