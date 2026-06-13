@@ -1,22 +1,22 @@
 import codecs
+import os
+import re
 
 from setuptools import setup
 
 
-# Copied from (and hacked):
-# https://github.com/pypa/virtualenv/blob/develop/setup.py#L42
-def get_version(filename):
-    import os
-    import re
-
+def get_version(filename: str) -> str:
+    """Extract version string from a Python source file."""
     here = os.path.dirname(os.path.abspath(__file__))
-    f = codecs.open(os.path.join(here, filename), encoding="utf-8")
-    version_file = f.read()
-    f.close()
-    version_match = re.search(r"^__version__ = ['\"]([^'\"]*)['\"]", version_file, re.M)
+    filepath = os.path.join(here, filename)
+    with codecs.open(filepath, encoding="utf-8") as f:
+        version_file = f.read()
+    version_match = re.search(
+        r"^__version__ = ['\"]([^'\"]*)['\"]", version_file, re.M
+    )
     if version_match:
         return version_match.group(1)
-    raise RuntimeError("Unable to find version string.")
+    raise RuntimeError(f"Unable to find version string in {filename}.")
 
 
 setup(
@@ -50,9 +50,8 @@ setup(
         ]
     },
     classifiers=[
-        "Development Status :: 4 - Beta",
+        "Development Status :: 5 - Production/Stable",
         "Intended Audience :: Developers",
-        "License :: OSI Approved :: BSD License",
         "Operating System :: POSIX",
         "Operating System :: Microsoft :: Windows",
         "Operating System :: MacOS :: MacOS X",
@@ -64,7 +63,6 @@ setup(
         "Programming Language :: Python :: 3.11",
         "Programming Language :: Python :: 3.12",
         "Programming Language :: Python :: 3.13",
-        "Programming Language :: Python :: 3.14",
         "Programming Language :: Python :: Implementation :: PyPy",
     ],
 )

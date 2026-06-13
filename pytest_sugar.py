@@ -15,8 +15,9 @@ import os
 import re
 import sys
 import time
+import warnings
 from collections.abc import Generator, Sequence
-from configparser import ConfigParser  # type: ignore
+from configparser import ConfigParser, Error as ConfigParserError
 from typing import Any, TextIO
 
 import pytest
@@ -62,34 +63,29 @@ class Theme:
     symbol_rerun: str | None = "R"
     rerun: str | None = "blue"
 
-    def __getitem__(self, x):
+    def __getitem__(self, x: str) -> str | None:
         return getattr(self, x)
 
 
 THEME: Theme = Theme()
 PROGRESS_BAR_BLOCKS: list[str] = [
-    " ",
-    "▏",
-    "▎",
-    "▎",
-    "▍",
-    "▍",
-    "▌",
-    "▌",
-    "▋",
-    "▋",
-    "▊",
-    "▊",
-    "▉",
-    "▉",
-    "█",
+    " ",  # 0/8
+    "▏",  # 1/8
+    "▎",  # 2/8
+    "▍",  # 3/8
+    "▌",  # 4/8
+    "▋",  # 5/8
+    "▊",  # 6/8
+    "▉",  # 7/8
+    "█",  # 8/8 (full)
 ]
 
 
-def flatten(seq) -> Generator[Any, None, None]:
+def _flatten(seq: Any) -> Generator[Any, None, None]:
+    """Flatten nested lists/tuples into a single sequence (internal helper)."""
     for x in seq:
         if isinstance(x, (list, tuple)):
-            yield from flatten(x)
+            yield from _flatten(x)
         else:
             yield x
 
@@ -154,25 +150,71 @@ def pytest_addoption(parser: Parser) -> None:
 def pytest_sessionstart(session: Session) -> None:
     global THEME, LEN_PROGRESS_BAR_SETTING
     config = ConfigParser()
-    config.read(["pytest-sugar.conf", os.path.expanduser("~/.pytest-sugar.conf")])
+
+    config_paths = ["pytest-sugar.conf", os.path.expanduser("~/.pytest-sugar.conf")]
+    existing_paths = [p for p in config_paths if os.path.isfile(p)]
+
+    if existing_paths:
+        try:
+            config.read(existing_paths)
+        except ConfigParserError as exc:
+            warnings.warn(
+                f"pytest-sugar: failed to parse configuration file: {exc}",
+                stacklevel=1,
+            )
 
     theme_attributes: dict[str, str | None] = {}
     fields: tuple[dataclasses.Field, ...] = dataclasses.fields(Theme)
+    valid_keys = {field.name for field in fields}
 
-    for field in fields:
-        key = field.name
-        if not config.has_option("theme", key):
-            continue
+    if config.has_section("theme"):
+        for key in config.options("theme"):
+            if key not in valid_keys:
+                warnings.warn(
+                    f"pytest-sugar: unknown theme option '{key}' in config file",
+                    stacklevel=1,
+                )
 
-        value_str: str = config.get("theme", key).lower()
-        value: str | None = value_str
-        if value in ("", "none"):
-            value = None
+        for field in fields:
+            key = field.name
+            if not config.has_option("theme", key):
+                continue
 
-        theme_attributes[key] = value
+            value_str: str = config.get("theme", key).lower()
+            value: str | None = value_str
+            if value in ("", "none"):
+                value = None
+
+            theme_attributes[key] = value
 
     if config.has_option("sugar", "progressbar_length"):
-        LEN_PROGRESS_BAR_SETTING = config.get("sugar", "progressbar_length")
+        raw_value = config.get("sugar", "progressbar_length")
+        if raw_value.endswith("%"):
+            try:
+                pct = int(raw_value[:-1])
+                if not 0 < pct <= 100:
+                    raise ValueError
+            except ValueError:
+                warnings.warn(
+                    f"pytest-sugar: invalid progressbar_length '{raw_value}', "
+                    "expected a percentage like '50%%'",
+                    stacklevel=1,
+                )
+            else:
+                LEN_PROGRESS_BAR_SETTING = raw_value
+        else:
+            try:
+                val = int(raw_value)
+                if val <= 0:
+                    raise ValueError
+            except ValueError:
+                warnings.warn(
+                    f"pytest-sugar: invalid progressbar_length '{raw_value}', "
+                    "expected a positive integer",
+                    stacklevel=1,
+                )
+            else:
+                LEN_PROGRESS_BAR_SETTING = raw_value
 
     THEME = Theme(**theme_attributes)  # type: ignore
 
@@ -263,6 +305,20 @@ class SugarTerminalReporter(TerminalReporter):
         self.current_line_nums = {}
         self.current_line_num = 0
 
+    def _cleanup_stale_lines(self, report: CollectReport | TestReport) -> None:
+        """Remove line tracking entries for completed test files to prevent
+        unbounded memory growth during large test runs."""
+        fspath = report.fspath
+        stale_paths = [
+            path
+            for path, line in self.current_lines.items()
+            if path != fspath and self.current_line_nums.get(path, 0)
+            < self.current_line_num
+        ]
+        for path in stale_paths:
+            self.current_lines.pop(path, None)
+            self.current_line_nums.pop(path, None)
+
     def pytest_collectreport(self, report: CollectReport) -> None:
         TerminalReporter.pytest_collectreport(self, report)
         if report.location[0]:
@@ -292,68 +348,64 @@ class SugarTerminalReporter(TerminalReporter):
             config=self.config, start_path=self.startpath
         )
         lines.reverse()
-        for line in flatten(lines):
+        for line in _flatten(lines):
             self.write_line(line)
 
     def write_fspath_result(self, nodeid: str, res, **markup: bool) -> None:
         return
 
+    def _get_progress_bar(self) -> str:
+        """Build and return the colored progress bar string."""
+        length = LEN_PROGRESS_BAR
+        if not length:
+            return ""
+
+        p = float(self.tests_taken) / self.tests_count if self.tests_count else 0
+        floored = int(p * length)
+        rem = int(round((p * length - floored) * (len(PROGRESS_BAR_BLOCKS) - 1)))
+        progressbar = "%i%% " % round(p * 100)
+        # make sure we only report 100% at the last test
+        if progressbar == "100% " and self.tests_taken < self.tests_count:
+            progressbar = "99% "
+
+        # if at least one block indicates failure,
+        # then the percentage should reflect that
+        has_failure = any(not success for _, success in self.progress_blocks)
+        if has_failure:
+            progressbar = colored(progressbar, THEME.fail)
+        else:
+            progressbar = colored(progressbar, THEME.success)
+
+        bar = PROGRESS_BAR_BLOCKS[-1] * floored
+        if rem > 0:
+            bar += PROGRESS_BAR_BLOCKS[rem]
+        bar += " " * (LEN_PROGRESS_BAR - len(bar))
+
+        last = 0
+        last_theme = None
+
+        progressbar_background = THEME.progressbar_background
+        on_color = None if progressbar_background is None else "on_" + progressbar_background
+
+        for block, success in self.progress_blocks:
+            theme = THEME.progressbar if success else THEME.progressbar_fail
+
+            if last < block:
+                progressbar += colored(bar[last:block], last_theme, on_color)
+
+            if block >= len(bar):
+                break
+            progressbar += colored(bar[block], theme, on_color)
+            last = block + 1
+            last_theme = theme
+
+        if last < len(bar):
+            progressbar += colored(bar[last : len(bar)], last_theme, on_color)
+
+        return progressbar
+
     def insert_progress(self, report: CollectReport | TestReport) -> None:
-        def get_progress_bar() -> str:
-            length = LEN_PROGRESS_BAR
-            if not length:
-                return ""
-
-            p = float(self.tests_taken) / self.tests_count if self.tests_count else 0
-            floored = int(p * length)
-            rem = int(round((p * length - floored) * (len(PROGRESS_BAR_BLOCKS) - 1)))
-            progressbar = "%i%% " % round(p * 100)
-            # make sure we only report 100% at the last test
-            if progressbar == "100% " and self.tests_taken < self.tests_count:
-                progressbar = "99% "
-
-            # if at least one block indicates failure,
-            # then the percentage should reflect that
-            if [1 for block, success in self.progress_blocks if not success]:
-                progressbar = colored(progressbar, THEME.fail)
-            else:
-                progressbar = colored(progressbar, THEME.success)
-
-            bar = PROGRESS_BAR_BLOCKS[-1] * floored
-            if rem > 0:
-                bar += PROGRESS_BAR_BLOCKS[rem]
-            bar += " " * (LEN_PROGRESS_BAR - len(bar))
-
-            last = 0
-            last_theme = None
-
-            progressbar_background = THEME.progressbar_background
-            if progressbar_background is None:
-                on_color = None
-            else:
-                on_color = "on_" + progressbar_background
-
-            for block, success in self.progress_blocks:
-                if success:
-                    theme = THEME.progressbar
-                else:
-                    theme = THEME.progressbar_fail
-
-                if last < block:
-                    progressbar += colored(bar[last:block], last_theme, on_color)
-
-                if block >= len(bar):
-                    break
-                progressbar += colored(bar[block], theme, on_color)
-                last = block + 1
-                last_theme = theme
-
-            if last < len(bar):
-                progressbar += colored(bar[last : len(bar)], last_theme, on_color)
-
-            return progressbar
-
-        append_string = get_progress_bar()
+        append_string = self._get_progress_bar()
 
         path = self.report_key(report)
         current_line = self.current_lines.get(path, "")
@@ -447,7 +499,7 @@ class SugarTerminalReporter(TerminalReporter):
         # pytest's default progress
         pass
 
-    def report_key(self, report: CollectReport | TestReport) -> Any:
+    def report_key(self, report: CollectReport | TestReport) -> str | tuple:
         """Returns a key to identify which line the report should write to."""
         return (
             (report.location or "") if self.showlongtestinfo else (report.fspath or "")
@@ -477,6 +529,7 @@ class SugarTerminalReporter(TerminalReporter):
         if report.when == "teardown":
             self.tests_taken += 1
             self.insert_progress(report)
+            self._cleanup_stale_lines(report)
             path = os.path.join(os.getcwd(), report.location[0])
 
         if report.when == "call" or report.skipped:
@@ -498,14 +551,14 @@ class SugarTerminalReporter(TerminalReporter):
                 if self.tests_count
                 else 0
             )
-            if report.failed:
-                if not self.progress_blocks or self.progress_blocks[-1][0] != block:
-                    self.progress_blocks.append([block, False])
-                elif self.progress_blocks and self.progress_blocks[-1][0] == block:
-                    self.progress_blocks[-1][1] = False
-            else:
-                if not self.progress_blocks or self.progress_blocks[-1][0] != block:
-                    self.progress_blocks.append([block, True])
+            is_new_block = (
+                not self.progress_blocks or self.progress_blocks[-1][0] != block
+            )
+            if is_new_block:
+                self.progress_blocks.append([block, not report.failed])
+            elif report.failed:
+                # Failure overrides success for the same block position
+                self.progress_blocks[-1][1] = False
 
             if not letter and not word:
                 return
@@ -536,26 +589,33 @@ class SugarTerminalReporter(TerminalReporter):
             return len([x for x in value if not hasattr(x, "when") or x.when in when])
         return 0
 
+    def _write_summary_count(
+        self,
+        key: str,
+        label: str,
+        theme: str | None,
+        when: tuple[str, ...] = ("call",),
+    ) -> int:
+        """Write a colored summary line for a given count category.
+
+        Returns the count so callers can use it for further processing.
+        """
+        n = self.count(key, when=when)
+        if n > 0:
+            self.write_line(colored("   % 5d %s" % (n, label), theme))
+        return n
+
     def summary_stats(self) -> None:
         session_duration = time.time() - self._sessionstarttime
         print(f"\nResults ({format_session_duration(session_duration)}):")
 
-        if self.count("passed") > 0:
-            self.write_line(
-                colored("   % 5d passed" % self.count("passed"), THEME.success)
-            )
+        self._write_summary_count("passed", "passed", THEME.success)
+        self._write_summary_count("xpassed", "xpassed", THEME.xpassed)
 
-        if self.count("xpassed") > 0:
+        failed_call_count = self.count("failed", when=("call",))
+        if failed_call_count > 0:
             self.write_line(
-                colored("   % 5d xpassed" % self.count("xpassed"), THEME.xpassed)
-            )
-
-        if self.count("failed", when=("call",)) > 0:
-            self.write_line(
-                colored(
-                    "   % 5d failed" % self.count("failed", when=("call",)),
-                    THEME.fail,
-                )
+                colored("   % 5d failed" % failed_call_count, THEME.fail)
             )
             for i, report in enumerate(self.stats["failed"]):
                 if report.when != "call":
@@ -581,36 +641,18 @@ class SugarTerminalReporter(TerminalReporter):
                     crashline += f"\n           - 🎭 {trace_path}"
                 self.write_line(f"         - {crashline}")
 
-        if self.count("failed", when=("setup", "teardown")) > 0:
-            self.write_line(
-                colored(
-                    "   % 5d error"
-                    % (self.count("failed", when=("setup", "teardown"))),
-                    THEME.error,
-                )
-            )
-
-        if self.count("xfailed") > 0:
-            self.write_line(
-                colored("   % 5d xfailed" % self.count("xfailed"), THEME.xfailed)
-            )
-
-        if self.count("skipped", when=("call", "setup", "teardown")) > 0:
-            self.write_line(
-                colored(
-                    "   % 5d skipped"
-                    % (self.count("skipped", when=("call", "setup", "teardown"))),
-                    THEME.skipped,
-                )
-            )
-
-        if self.count("rerun") > 0:
-            self.write_line(colored("   % 5d rerun" % self.count("rerun"), THEME.rerun))
-
-        if self.count("deselected") > 0:
-            self.write_line(
-                colored("   % 5d deselected" % self.count("deselected"), THEME.warning)
-            )
+        self._write_summary_count(
+            "failed", "error", THEME.error, when=("setup", "teardown")
+        )
+        self._write_summary_count("xfailed", "xfailed", THEME.xfailed)
+        self._write_summary_count(
+            "skipped",
+            "skipped",
+            THEME.skipped,
+            when=("call", "setup", "teardown"),
+        )
+        self._write_summary_count("rerun", "rerun", THEME.rerun)
+        self._write_summary_count("deselected", "deselected", THEME.warning)
 
     def _find_playwright_trace(self, report: TestReport) -> str | None:
         """
@@ -671,17 +713,25 @@ class SugarTerminalReporter(TerminalReporter):
 
     @staticmethod
     def _convert_node_to_trace_name(nodeid: str) -> str:
-        # Convert the nodeid to the expected trace directory name
-        trace_dir_name = (
-            nodeid.replace("/", "-")
-            .replace("\\", "-")
-            .replace("::", "-")
-            .replace("[", "-")
-            .replace("]", "")
-            .replace("_", "-")
-            .replace(".", "-")
-        )
-        return trace_dir_name.lower()
+        """Convert a pytest node ID to a Playwright trace directory name.
+
+        Uses distinct separator characters for structural boundaries to avoid
+        ambiguity between path separators and identifier characters.
+        """
+        # 1. Remove .py extension from the file path portion
+        if ".py::" in nodeid:
+            name = nodeid.replace(".py::", "::", 1)
+        elif nodeid.endswith(".py"):
+            name = nodeid[:-3]
+        else:
+            name = nodeid
+        # 2. Replace structural separators with underscore
+        name = name.replace("/", "_").replace("\\", "_").replace("::", "_")
+        # 3. Replace parameter brackets with dash
+        name = name.replace("[", "-").replace("]", "")
+        # 4. Replace remaining dots and underscores within identifiers
+        name = name.replace(".", "-").replace("_", "-")
+        return name.lower()
 
     def _get_decoded_crashline(self, report: CollectReport) -> str:
         crashline = self._getcrashline(report)
@@ -696,23 +746,27 @@ class SugarTerminalReporter(TerminalReporter):
 
         return crashline
 
-    def _get_lineno_from_report(self, report: CollectReport) -> int:
+    def _get_lineno_from_report(self, report: CollectReport) -> int | None:
         # Doctest failures in pytest>3.10 are stored in
         # reprlocation_lines, a list of (ReprFileLocation, lines)
         try:
             location, lines = report.longrepr.reprlocation_lines[0]  # type: ignore
             return location.lineno
-        except AttributeError:
+        except (AttributeError, KeyError, IndexError, TypeError):
             pass
         # Doctest failure reports have lineno=None at least up to
         # pytest==3.0.7, but it is available via longrepr object.
         try:
             return report.longrepr.reprlocation.lineno  # type: ignore
-        except AttributeError:
+        except (AttributeError, KeyError, TypeError):
+            pass
+        try:
             lineno = report.location[1]
             if lineno is not None:
                 lineno += 1
             return lineno
+        except (AttributeError, KeyError, IndexError, TypeError):
+            return None
 
     def summary_failures(self) -> None:
         # Prevent failure summary from being shown since we already

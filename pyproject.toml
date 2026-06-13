@@ -1,35 +1,42 @@
-[tool.poetry]
+[project]
 name = "pytest-sugar"
 version = "1.1.1"
 description = "Pytest plugin that adds a progress bar and other visual enhancements"
-authors = ["Teemu <orkkiolento@gmail.com>", "Janne Vanhala <janne.vanhala@gmail.com>"]
-license = "BSD-3-Clause"
 readme = "README.md"
+license = "BSD-3-Clause"
+authors = [
+    {name = "Teemu", email = "orkkiolento@gmail.com"},
+    {name = "Janne Vanhala", email = "janne.vanhala@gmail.com"},
+]
 keywords = ["testing", "pytest", "plugin"]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Environment :: Console",
     "Intended Audience :: Developers",
-    "License :: OSI Approved :: BSD License",
     "Operating System :: OS Independent",
     "Topic :: Software Development :: Testing",
     "Topic :: Software Development :: Libraries",
     "Topic :: Utilities",
 ]
+requires-python = ">=3.10"
+dependencies = [
+    "pytest>=7",
+    "termcolor>=2.1.0",
+]
 
-[tool.poetry.urls]
+[project.optional-dependencies]
+dev = [
+    "black>=24.0",
+    "flake8>=7.0",
+    "isort>=5.13",
+]
+
+[project.urls]
 Homepage = "https://github.com/Teemu/pytest-sugar"
 "Issue Tracker" = "https://github.com/Teemu/pytest-sugar/issues"
 
-[tool.poetry.dependencies]
-python = ">=3.10,<4.0"
-pytest = ">=7"
-termcolor = ">=2.1.0"
-
-[tool.poetry.dev-dependencies]
-black = "^24.0"
-flake8 = "^7.0"
-isort = "^5.13"
+[project.entry-points.pytest11]
+sugar = "pytest_sugar"
 
 [tool.autopub]
 project-name = "pytest-sugar"
@@ -42,6 +49,10 @@ version-header = "^"
 version-strings = ["pytest_sugar.py"]
 tag-prefix = "v"
 build-system = "setuptools"
+
+[tool.pytest.ini_options]
+testpaths = ["."]
+norecursedirs = ["faketests", ".tox", ".git", "dist", "build"]
 
 [tool.isort]
 profile = "black"
