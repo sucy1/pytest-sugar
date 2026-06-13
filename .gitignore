@@ -1,0 +1,8 @@
+*.egg-info
+*.pyc
+.tox
+.cache
+dist/
+build
+.coverage
+poetry.lock

@@ -1,0 +1,111 @@
+[[criterion]]
+name = "代码重构与内部函数提取"
+description = "[Explicit] 是否将 insert_progress 中的 get_progress_bar 内部函数提取为独立方法，并优化进度条计算逻辑。
+  1: 未做任何重构，insert_progress 保持原样；
+  2: 仅部分调整但未提取内部函数；
+  3: 提取了 get_progress_bar 但未优化重复逻辑；
+  4: 成功提取 get_progress_bar 为独立方法，逻辑清晰；
+  5: 提取且同时优化了冗余判断，代码更简洁易测。"
+type = "likert"
+points = 5
+weight = 1.0
+score = 1
+rationale = "未对 pytest_sugar.py 做任何源代码修改。trajectory 显示 Claude Code 从错误的目录启动，尝试读取 pytest_sugar.py 失败后从 GitHub 克隆了新副本，但最终没有提交任何代码变更到 claude-eval 分支。"
+
+[[criterion]]
+name = "错误处理与配置校验"
+description = "[Explicit] 是否在 pytest_sessionstart 中增加配置文件校验和用户友好的警告信息。
+  1: 未做任何错误处理改进；
+  2: 添加了基本的文件存在检查但未处理格式错误；
+  3: 处理了 ConfigParser 解析异常但未验证配置键名；
+  4: 增加了文件存在检查、解析异常捕获、未知键名警告和 progressbar_length 值校验；
+  5: 除了完整的校验链外还有统一的警告格式，用户体验良好。"
+type = "likert"
+points = 5
+weight = 1.0
+score = 1
+rationale = "未对 pytest_sugar.py 做任何修改。pytest_sessionstart 保持原有的 ConfigParser 用法不变，没有任何错误处理或配置校验增强。"
+
+[[criterion]]
+name = "配置与 CI 更新"
+description = "[Explicit] 是否更新了 pyproject.toml 格式、GitHub Actions 版本和 tox.ini 配置。
+  1: 未做任何更新；
+  2: 只更新了其中一项；
+  3: 更新了两项但格式或不完整；
+  4: 三项全部更新，格式正确；
+  5: 迁移格式时同时优化了 pytest 配置和项目元信息，保持向后兼容。"
+type = "likert"
+points = 5
+weight = 1.0
+score = 1
+rationale = "未修改 pyproject.toml、.github/workflows/build-and-test.yaml 或 tox.ini。所有 CI 配置保持原有状态。"
+
+[[criterion]]
+name = "测试覆盖补充"
+description = "[Explicit] 是否为 _find_playwright_trace、_convert_node_to_trace_name、strip_colors、real_string_length、_get_progress_bar 等函数添加了独立的单元测试。
+  1: 未添加任何新测试；
+  2: 只添加了少量基本测试；
+  3: 为核心函数添加了测试但覆盖不足；
+  4: 为多个核心函数添加了完整性测试（正常/边界/mock场景）；
+  5: 测试覆盖全面，包含 mock、tmp_path 集成、异常路径和边界值测试。"
+type = "likert"
+points = 5
+weight = 1.0
+score = 1
+rationale = "test_sugar.py 保持原样，未添加任何新测试用例。没有任何测试覆盖增强。"
+
+[[criterion]]
+name = "代码质量与类型注解"
+description = "[Implicit] 是否改进了类型注解、函数命名和代码风格一致性。
+  1: 未改任何类型注解；
+  2: 只改了一两处明显问题；
+  3: 改进了主要函数的类型注解但仍有不一致；
+  4: 系统性地改进了类型注解和内部函数命名；
+  5: 同时改进了类型注解、函数可见性和代码风格，完全符合项目 lint 规范。"
+type = "likert"
+points = 5
+weight = 1.0
+score = 1
+rationale = "未改进任何类型注解或函数命名。pytest_sugar.py 中的所有类型注解保持原样。"
+
+[[criterion]]
+name = "功能扩展与增强"
+description = "[Implicit] 是否修正了 PROGRESS_BAR_BLOCKS 的重复问题并添加了内存清理机制。
+  1: 未做任何功能增强；
+  2: 只做了 block 字符去重但未清理内存；
+  3: 去重和清理只完成了一项或实现不完整；
+  4: 两项都完成，实现简洁合理；
+  5: 两项都完成且有额外优化，如注释标注分数值。"
+type = "likert"
+points = 5
+weight = 1.0
+score = 1
+rationale = "未对 PROGRESS_BAR_BLOCKS 做任何修改，未添加任何内存清理机制。"
+
+[[criterion]]
+name = "函数职责审查"
+description = "[Implicit] 是否审查了函数的职责划分，reset_tracked_lines 调用时机是否合理，_convert_node_to_trace_name 的转换策略是否改进。
+  1: 未进行任何函数职责审查；
+  2: 只检查了部分函数但不完整；
+  3: 审查了主要函数但未改进问题；
+  4: 审查了职责划分并改进了主要问题；
+  5: 全面审查了函数职责，所有函数职责清晰单一。"
+type = "likert"
+points = 5
+weight = 1.0
+score = 1
+rationale = "未对任何函数进行职责审查或修改。pytest_sugar.py 中的所有函数保持原样。"
+
+[[criterion]]
+name = "整体代码组织与架构"
+description = "[Implicit] 是否统一了包结构、conftest.py 的配置方式、setup.py 与 pyproject.toml 的一致性。
+  1: 未做任何架构调整；
+  2: 只做了微小的文件级调整；
+  3: 调整了主要文件的结构但未对齐工具链；
+  4: 统一了项目配置文件和包结构；
+  5: 全面优化了项目布局，工具链一致，配置集中化。"
+type = "likert"
+points = 5
+weight = 1.0
+score = 1
+rationale = "未修改 conftest.py、setup.py 或创建 __init__.py。项目结构保持原样。"

@@ -1,0 +1,2 @@
+task_type,domain,language,badpattern,passrate_qwen,passrate_claude,diff
+refactor-maintenance,devtools_test,python,,0.675,0.20,-70.4%

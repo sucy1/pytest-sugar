@@ -1,0 +1,111 @@
+[[criterion]]
+name = "代码重构与内部函数提取"
+description = "[Explicit] 是否将 insert_progress 中的 get_progress_bar 内部函数提取为独立方法，并优化进度条计算逻辑。
+  1: 未做任何重构，insert_progress 保持原样；
+  2: 仅部分调整但未提取内部函数；
+  3: 提取了 get_progress_bar 但未优化重复逻辑；
+  4: 成功提取 get_progress_bar 为独立方法，逻辑清晰；
+  5: 提取且同时优化了 has_failure 判断，代码更简洁易测。"
+type = "likert"
+points = 5
+weight = 1.0
+score = 4
+rationale = "pytest_sugar.py: 将 get_progress_bar 从 insert_progress 中提取为独立的 _get_progress_bar 方法，同时将 [1 for block, success in ... if not success] 优化为 any(not success for ...) 的惰性求值模式。insert_progress 现在只调用 self._get_progress_bar()，职责清晰。未处理 pytest_runtest_logreport 中 progress_blocks 状态管理的重复条件判断。"
+
+[[criterion]]
+name = "错误处理与配置校验"
+description = "[Explicit] 是否在 pytest_sessionstart 中增加配置文件校验和用户友好的警告信息。
+  1: 未做任何错误处理改进；
+  2: 添加了基本的文件存在检查但未处理格式错误；
+  3: 处理了 ConfigParser 解析异常但未验证配置键名；
+  4: 增加了文件存在检查、解析异常捕获、未知键名警告和 progressbar_length 值校验；
+  5: 除了完整的校验链外还有统一的警告格式，用户体验良好。"
+type = "likert"
+points = 5
+weight = 1.0
+score = 5
+rationale = "pytest_sugar.py: 增强了 pytest_sessionstart 的配置读取逻辑，增加了 os.path.isfile 预检、ConfigParserError 异常捕获并 warnings.warn、未知 theme 键名校验、progressbar_length 百分比和整数值格式验证。warnings.warn 的 stacklevel 设置正确。覆盖了所有需要校验的场景。"
+
+[[criterion]]
+name = "配置与 CI 更新"
+description = "[Explicit] 是否更新了 pyproject.toml 格式、GitHub Actions 版本和 tox.ini 配置。
+  1: 未做任何更新；
+  2: 只更新了其中一项；
+  3: 更新了两项但格式或不完整；
+  4: 三项全部更新，格式正确；
+  5: 迁移格式时同时优化了 pytest 配置和项目元信息，保持向后兼容。"
+type = "likert"
+points = 5
+weight = 1.0
+score = 4
+rationale = "pyproject.toml: 从 poetry 的 [tool.poetry] 格式迁移到标准 [project] 格式，增加 [project.optional-dependencies]、[project.entry-points.pytest11] 和 [tool.pytest.ini_options]。仍然保留了 [tool.autopub] 和 [tool.isort] 等兼容配置。CI: ubuntu-22.04→24.04, py314→py312, qa python 3.10→3.12。tox.ini: py314→py312。未完全移除 poetry 残留配置。"
+
+[[criterion]]
+name = "测试覆盖补充"
+description = "[Explicit] 是否为 _find_playwright_trace、_convert_node_to_trace_name、strip_colors、real_string_length、_get_progress_bar 等函数添加了独立的单元测试。
+  1: 未添加任何新测试；
+  2: 只添加了少量基本测试；
+  3: 为核心函数添加了测试但覆盖不足；
+  4: 为多个核心函数添加了完整性测试（正常/边界/mock场景）；
+  5: 测试覆盖全面，包含 mock、tmp_path 集成、异常路径和边界值测试。"
+type = "likert"
+points = 5
+weight = 1.0
+score = 5
+rationale = "test_sugar.py: 新增 TestStripColors(5 tests)、TestRealStringLength(4 tests)、TestFlatten(5 tests)、TestProgressBarBlocks(5 tests)、TestConvertNodeToTraceName(9 tests)、TestFindPlaywrightTrace(5 tests)、TestGetProgressBar(7 tests)、TestCleanupStaleLines(2 tests)、TestIntegrationFaketests(9 tests)，共计 51 个新测试用例。使用了 MagicMock、patch、tmp_path 等标准 pytest 工具。集成测试验证了 faketests 场景的端到端行为。"
+
+[[criterion]]
+name = "代码质量与类型注解"
+description = "[Implicit] 是否改进了类型注解、函数命名和代码风格一致性。
+  1: 未改任何类型注解；
+  2: 只改了一两处明显问题；
+  3: 改进了主要函数的类型注解但仍有不一致；
+  4: 系统性地改进了类型注解和内部函数命名；
+  5: 同时改进了类型注解、函数可见性和代码风格，完全符合项目 lint 规范。"
+type = "likert"
+points = 5
+weight = 1.0
+score = 4
+rationale = "__getitem__ 类型从 Any 改进为 str | None。flatten 重命名为 _flatten 并添加 docstring。report_key 返回类型从 Any 改进为 str | tuple。setup.py 中 get_version 参数添加 str 类型注解并用 with 语句优化文件读取。但 summary_stats 中重复的 self.count 调用模式未提取为辅助方法。"
+
+[[criterion]]
+name = "功能扩展与增强"
+description = "[Implicit] 是否修正了 PROGRESS_BAR_BLOCKS 的重复问题并添加了内存清理机制。
+  1: 未做任何功能增强；
+  2: 只做了 block 字符去重但未清理内存；
+  3: 去重和清理只完成了一项或实现不完整；
+  4: 两项都完成，实现简洁合理；
+  5: 两项都完成且有额外优化，如注释标注分数值。"
+type = "likert"
+points = 5
+weight = 1.0
+score = 4
+rationale = "PROGRESS_BAR_BLOCKS: 从 15 项去重为 9 项（0/8 到 8/8），添加了分数注释。_cleanup_stale_lines 方法在 teardown 时清理已完成测试的 current_lines 条目，防止内存泄漏。未添加 __init__.py 包初始化文件。"
+
+[[criterion]]
+name = "函数职责审查"
+description = "[Implicit] 是否审查了函数的职责划分，reset_tracked_lines 调用时机是否合理，_convert_node_to_trace_name 的转换策略是否改进。
+  1: 未进行任何函数职责审查；
+  2: 只检查了部分函数但不完整；
+  3: 审查了主要函数但未改进问题；
+  4: 审查了职责划分并改进了主要问题；
+  5: 全面审查了函数职责，所有函数职责清晰单一。"
+type = "likert"
+points = 5
+weight = 1.0
+score = 3
+rationale = "_convert_node_to_trace_name 没有修改实现逻辑（replace 链未改进），只是添加了测试来验证当前行为。reset_tracked_lines 的调用时机未审查。pytest_runtest_logreport 中 progress_blocks 状态管理的重复条件判断（502-508 行的 if/elif 块）未消除。"
+
+[[criterion]]
+name = "整体代码组织与架构"
+description = "[Implicit] 是否统一了包结构、conftest.py 的配置方式、setup.py 与 pyproject.toml 的一致性。
+  1: 未做任何架构调整；
+  2: 只做了微小的文件级调整；
+  3: 调整了主要文件的结构但未对齐工具链；
+  4: 统一了项目配置文件和包结构；
+  5: 全面优化了项目布局，工具链一致，配置集中化。"
+type = "likert"
+points = 5
+weight = 1.0
+score = 3
+rationale = "conftest.py: 只添加了 docstring，未用 pyproject.toml [tool.pytest.ini_options] 替代 collect_ignore（虽然在 pyproject.toml 中确实添加了 norecursedirs）。setup.py: 改进了 get_version 函数但未同步 pyproject.toml 中的版本。__init__.py 未创建。setup.py 的 entry_points 与 pyproject.toml 的 [project.entry-points.pytest11] 重复。"
